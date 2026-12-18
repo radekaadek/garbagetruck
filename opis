@@ -1,0 +1,14 @@
+Przygotuj plan projektu z RL, opis problemu jest w pliku 'Zaawansowane Metody Uczenia Maszynowego - Projekt Zespołowy 2026_2027.pdf'.
+Garbage Truck - problem komiwojażera.
+
+1. Losowo pojawiające się miejsca ze śmieciami.
+2. Śmieciarka jeździ i zbiera śmieci z punktów.
+3. Musi wrócić do punktu początkowego.
+4. PLansza 2d nie ma wyznaczonych ulic, może jeździć dowolnie w 4 kierunkach (lewo, prawo, góra i dół). Porusza się tylko o 1 punkt (np. z [1,1] na [2,1]) jako jeden ruch. Rozmiar parametryzowany, domyślnie 100x100.
+5. Musi zebrać jak najwięcej śmieci, każdy waży tyle samo.
+6. Limit czasu - Śmieciarka ma budżet kroków i musi wrócić do bazy, zanim go wyczerpie (Orienteering Problem).
+7. Projekt musi być możliwy do wytrenowania na tym laptopie.
+8. Śmieci pojawiają się na starcie i w trakcie jazdy.
+9. Algorytmy do wykorzystania: Porównaj wszystkie podejścia. Z polityką i bez itd.
+10. Rozwiązania mają być w języku python, w skryptach .py.
+11.  Małe nagrody w momencie najechania na śmieci, po dotarciu z powrotem do punktu startu dostaj nagrodę i nie może wrócić do dalszego zbierania.
