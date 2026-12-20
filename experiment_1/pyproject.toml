@@ -1,0 +1,39 @@
+[project]
+name = "garbagetruck"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "gymnasium>=1.0",
+    "numpy>=2.0",
+    "torch>=2.4",
+    "stable-baselines3>=2.4",
+    "sb3-contrib>=2.4",
+    "matplotlib>=3.9",
+    "pandas>=2.2",
+    "tabulate>=0.10.0",
+    "pygame-ce>=2.5.8",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "basedpyright>=1.18"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.ruff]
+line-length = 100
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+include = ["config.py", "env", "agents", "tests", "train.py", "evaluate.py", "plot_results.py"]
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

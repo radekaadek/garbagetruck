@@ -1,0 +1,11 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+gymnasium>=1.0
+numpy>=2.0
+torch>=2.4
+stable-baselines3>=2.4
+sb3-contrib>=2.4
+matplotlib>=3.9
+pandas>=2.2
+tabulate>=0.9
+pygame-ce>=2.5
+# dev: pytest, ruff, basedpyright (see pyproject.toml, `uv sync`)
