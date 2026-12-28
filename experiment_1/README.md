@@ -185,8 +185,6 @@ Kolumny "z maską" to te same modele testowane z `safe_return`. DQN i PPO uczone
 Pełne tabele (z czasem treningu i krokami do zbieżności) są w `results/tables/*.csv`.
 Krzywe uczenia: `results/plots/curves_s5_b14.png`, `curves_s10_b40.png`, `curves_s20_b80.png`,
 `curves_s20_b80_safe.png`. Trajektorie: `results/plots/episode_greedy.png`, `episode_ppo.png`.
-Katalog `results/` jest generowany lokalnie; struktura i polecenia są w `results/README.md`.
-
 Uwaga o niepewności: część wierszy w tabelach (baseline'y, wiersze 100x100 „bez uczenia” oraz
 sekcja budżetu) podaje same średnie, bez ±. Przed oddaniem raportu trzeba dla nich podać `n`
 oraz odchylenie standardowe lub przedział ufności.
