@@ -70,7 +70,7 @@ def test_collect_garbage_and_reward() -> None:
     _, r, term, _, _ = env.step(RIGHT)
     assert r == 1.0 and not term and env.collected == 1
     _, r, _, _, _ = env.step(LEFT)  # back to the same cell, which is now empty
-    assert r == 10.0 or r == 0.0
+    assert r == 10.0
 
 
 def test_return_to_base_ends_episode_with_bonus() -> None:
@@ -128,11 +128,36 @@ def test_safe_return_always_returns() -> None:
 
 
 def test_spawn_and_max_garbage() -> None:
-    env = GarbageTruckEnv(small(spawn_prob=1.0, max_garbage=3, budget=40))
+    env = GarbageTruckEnv(
+        small(start=(0, 0), end=(4, 4), spawn_prob=1.0, max_garbage=3, budget=40)
+    )
     env.reset(seed=1)
-    for i in range(10):
-        env.step(RIGHT if i % 2 == 0 else LEFT) if not env.done else None
-    assert len(env._garbage) <= 3  # type: ignore[attr-defined]
+    assert len(env._garbage) == 0  # type: ignore[attr-defined]
+    env.step(RIGHT)
+    assert len(env._garbage) == 1  # type: ignore[attr-defined]
+    for i in range(1, 20):
+        env.step(RIGHT if i % 2 == 0 else LEFT)
+    assert len(env._garbage) == 3  # type: ignore[attr-defined]
+
+
+def test_return_on_last_budget_step_gives_bonus() -> None:
+    env = GarbageTruckEnv(small(start=(0, 0), end=(2, 0), budget=4))
+    env.reset(seed=0)
+    for action in (DOWN, RIGHT, UP):
+        _, r, term, _, _ = env.step(action)
+        assert not term and r == 0.0
+    _, r, term, _, info = env.step(RIGHT)
+    assert term and info["returned"] and r == 10.0 and env.budget_left == 0
+
+
+def test_step_penalty() -> None:
+    cfg = small(reward=RewardConfig(collect=1.0, return_bonus=10.0, step_penalty=0.5))
+    env = GarbageTruckEnv(cfg)
+    env.reset(seed=0)
+    _, r, _, _, _ = env.step(RIGHT)
+    assert r == -0.5
+    _, r, term, _, _ = env.step(LEFT)
+    assert term and r == 9.5
 
 
 def test_reproducible_with_seed() -> None:

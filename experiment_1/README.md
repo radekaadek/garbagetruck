@@ -108,11 +108,28 @@ PPO: 8 środowisk, 256 kroków, sieć 128x128). Nie były strojone.
 ## Eksperymenty
 
 Scenariusze (`config.py`): 5x5/B=14, 10x10/B=40, 20x20/B=80, 100x100/B=400. Gęstość śmieci jest
-podobna w każdym. Ewaluacja: 100 epizodów (20 na 100x100) na ziarnach 10000+, takich samych dla
-wszystkich algorytmów. Uczymy 5 ziaren (0-4) na algorytm. Tabele podają średnią ± odchylenie
-standardowe po ziarnach (dla baseline'ów po epizodach, więc std = 0). "Kroki do zbieżności":
-pierwszy krok, w którym średnia krocząca (50 epizodów) osiąga 90% końcowego przyrostu nagrody.
-Kroki treningu: DQN 400k, pozostałe sieciowe 600k, tablicowe 300k (5x5: 150k dla sieciowych).
+podobna w każdym. Protokół ewaluacji: 100 epizodów na każdym scenariuszu (także 100x100) na
+ziarnach 10000+, takich samych dla wszystkich algorytmów. Uczymy 5 ziaren (0-4) na algorytm.
+Wyniki 100x100 zapisane w tym README pochodzą z 20 epizodów na ziarno; to mała próba i przed
+raportem końcowym trzeba je powtórzyć z pełnymi 100 epizodami. Tabele podają średnią ±
+odchylenie standardowe po ziarnach (dla baseline'ów po epizodach, więc std = 0). "Kroki do
+zbieżności": pierwszy krok, w którym średnia krocząca (50 epizodów) osiąga 90% końcowego
+przyrostu nagrody. Kroki treningu: DQN 400k, pozostałe sieciowe 600k, tablicowe 300k
+(5x5: 150k dla sieciowych).
+
+### Główne porównanie: DQN vs PPO
+
+Główne porównanie w raporcie to DQN (value-based) i PPO (actor-critic) na planszy 20x20,
+B=80, z `safe_return=True` przy treningu i ewaluacji. Trening: 5 ziaren (0-4), 100 epizodów
+ewaluacji na model. Pozostałe tabele są ablacjami i porównaniami pomocniczymi.
+
+```bash
+uv run python run_experiments.py --stage safe
+uv run python evaluate.py --size 20 --budget 80 --train-safe --safe-return --algos dqn ppo
+```
+
+Wyniki bez `safe_return` pokazują problem powrotu (tabela 20x20 „bez maski”), a nie są głównym
+protokołem porównania.
 
 ### Plansza 5x5, B=14 (wszystkie rodziny)
 
@@ -168,6 +185,11 @@ Kolumny "z maską" to te same modele testowane z `safe_return`. DQN i PPO uczone
 Pełne tabele (z czasem treningu i krokami do zbieżności) są w `results/tables/*.csv`.
 Krzywe uczenia: `results/plots/curves_s5_b14.png`, `curves_s10_b40.png`, `curves_s20_b80.png`,
 `curves_s20_b80_safe.png`. Trajektorie: `results/plots/episode_greedy.png`, `episode_ppo.png`.
+Katalog `results/` jest generowany lokalnie; struktura i polecenia są w `results/README.md`.
+
+Uwaga o niepewności: część wierszy w tabelach (baseline'y, wiersze 100x100 „bez uczenia” oraz
+sekcja budżetu) podaje same średnie, bez ±. Przed oddaniem raportu trzeba dla nich podać `n`
+oraz odchylenie standardowe lub przedział ufności.
 
 ### Arena 30x30 ze startem w rogu i skupiskami śmieci ("da się lepiej niż zachłannie")
 
@@ -243,8 +265,8 @@ Skala wyników rośnie z budżetem, a agent traci względem heurystyk przy budż
    curriculum z maską `safe_return`**, więc nie wiem, jak wypada na 100x100.
 5. **Ograniczenia.** Hiperparametry nie były strojone. Liczba kroków była ograniczona
    do kilku minut na agenta. Baseline'y są deterministyczne, więc mają jedno "ziarno".
-   Ewaluacja ma 100 epizodów (20 na 100x100). Uczenie z `safe_return` sprawdziłem tylko dla
-   PPO i DQN na 20x20.
+   Protokół ewaluacji ma 100 epizodów na scenariusz; zapisane wyniki 100x100 użyły 20 epizodów
+   na ziarno. Uczenie z `safe_return` sprawdziłem tylko dla PPO i DQN na 20x20.
 
 ## Różnice względem opisu zadania
 
