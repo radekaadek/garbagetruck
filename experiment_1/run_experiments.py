@@ -61,7 +61,11 @@ def run(jobs: list[tuple[list[str], Path]], workers: int) -> None:
 
     def go(j: tuple[list[str], Path]) -> None:
         r = subprocess.run(j[0], check=False, capture_output=True, text=True)
-        print((r.stdout.strip() or r.stderr.strip()[-300:]), flush=True)
+        if r.returncode != 0:
+            raise RuntimeError(
+                f"run failed ({r.returncode}): {' '.join(j[0])}\n{r.stderr.strip()}"
+            )
+        print(r.stdout.strip(), flush=True)
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(go, todo))

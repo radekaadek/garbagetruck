@@ -62,7 +62,7 @@ W eksperymentach kształtowanie i kara za krok są wyłączone.
 
 ### Obserwacja
 
-Wektor `float32` o stałej długości (142 dla okna 11x11). Długość nie zależy od rozmiaru planszy.
+Wektor `float32` o stałej długości (138 dla okna 11x11). Długość nie zależy od rozmiaru planszy.
 
 1. Wektor do `end`, podzielony przez `B` (2).
 2. Pozostały budżet / `B`, dystans do `end` / `B`, luz `(budżet - dystans) / B` (3).
@@ -197,7 +197,7 @@ budżet 110, `safe_return` włączony. 85% śmieci pojawia się wokół 3 losowy
 Zachłanny idzie do najbliższych śmieci, więc łapie przynęty i traci budżet. Lepszy plan to
 dojazd do dużego skupiska. Do obserwacji dodaliśmy (`coarse_grid = 5`) pozycję śmieciarki
 i grubą mapę 5x5 z liczbą śmieci na całej planszy. Bez niej agent nie widzi dalekich skupisk.
-Rozmiar wektora nadal nie zależy od planszy (158). 100 epizodów ewaluacji, 5 ziaren:
+Rozmiar wektora nadal nie zależy od planszy (165). 100 epizodów ewaluacji, 5 ziaren:
 
 | algorytm | zebrane | powroty |
 |:--|:--|:--|
