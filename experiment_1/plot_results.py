@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from agents import LEARNED
-from config import make_config
+from config import make_config, parse_size
 from train import RESULTS, run_name
 
 
@@ -26,7 +26,7 @@ def curve(log: Path, grid: np.ndarray, window: int = 100, col: str = "reward") -
     return np.interp(grid, df["step"].to_numpy(), y, left=np.nan)
 
 
-def plot_curves(size: int, budget: int, safe: bool, tag: str, results: Path) -> Path | None:
+def plot_curves(size: int | str, budget: int, safe: bool, tag: str, results: Path) -> Path | None:
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
     any_curve = False
     for algo in LEARNED:
@@ -88,7 +88,7 @@ def markdown_table(csv: Path) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--size", type=int, default=20)
+    p.add_argument("--size", type=parse_size, default=20)
     p.add_argument("--budget", type=int, default=None)
     p.add_argument("--safe", action="store_true")
     p.add_argument("--tag", default="")

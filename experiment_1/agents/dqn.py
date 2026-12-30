@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -11,20 +12,20 @@ import torch.nn.functional as F
 from torch import nn
 
 from agents.common import EpisodeLog, mask_from_obs, masked_logits, mlp, seed_everything
-from config import EnvConfig
-from env import GarbageTruckEnv
+from config import EnvConfig, GraphConfig
+from env import MASK_SLICE, make_env
 
 
 class QNet(nn.Module):
-    def __init__(self, obs_dim: int, hidden: int = 128, dueling: bool = False):
+    def __init__(self, obs_dim: int, hidden: int = 128, dueling: bool = False, n_actions: int = 4):
         super().__init__()
         self.dueling = dueling
         if dueling:
             self.body = mlp(obs_dim, hidden, hidden, layers=1)
             self.v = nn.Linear(hidden, 1)
-            self.a = nn.Linear(hidden, 4)
+            self.a = nn.Linear(hidden, n_actions)
         else:
-            self.net = mlp(obs_dim, 4, hidden, layers=2)
+            self.net = mlp(obs_dim, n_actions, hidden, layers=2)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if not self.dueling:
@@ -35,11 +36,12 @@ class QNet(nn.Module):
 
 
 class DQNPolicy:
-    def __init__(self, net: QNet, double: bool, dueling: bool):
+    def __init__(self, net: QNet, double: bool, dueling: bool, mask_slice: slice = MASK_SLICE):
         self.net, self.double, self.dueling = net, double, dueling
+        self.mask_slice = mask_slice
 
     @torch.no_grad()
-    def act(self, env: GarbageTruckEnv, obs: np.ndarray, mask: np.ndarray) -> int:
+    def act(self, env: Any, obs: np.ndarray, mask: np.ndarray) -> int:
         q = self.net(torch.as_tensor(obs).unsqueeze(0))[0].numpy()
         return int(np.argmax(np.where(mask, q, -np.inf)))
 
@@ -51,9 +53,15 @@ class DQNPolicy:
                 "obs_dim": self.net_obs_dim(),
                 "double": self.double,
                 "dueling": self.dueling,
+                "n_actions": self.net_n_actions(),
+                "mask": (self.mask_slice.start, self.mask_slice.stop),
             },
             path,
         )
+
+    def net_n_actions(self) -> int:
+        last = list(self.net.parameters())[-1]
+        return int(last.shape[0])
 
     def net_obs_dim(self) -> int:
         first = next(self.net.parameters())
@@ -62,10 +70,11 @@ class DQNPolicy:
     @classmethod
     def load(cls, path: Path) -> DQNPolicy:
         d = torch.load(path, weights_only=True)
-        net = QNet(d["obs_dim"], dueling=d["dueling"])
+        net = QNet(d["obs_dim"], dueling=d["dueling"], n_actions=d.get("n_actions", 4))
         net.load_state_dict(d["state"])
         net.eval()
-        return cls(net, d["double"], d["dueling"])
+        m = d.get("mask", (MASK_SLICE.start, MASK_SLICE.stop))
+        return cls(net, d["double"], d["dueling"], slice(*m))
 
 
 class Replay:
@@ -95,7 +104,7 @@ class Replay:
 
 
 def train_dqn(
-    cfg: EnvConfig,
+    cfg: EnvConfig | GraphConfig,
     steps: int,
     seed: int,
     log: EpisodeLog,
@@ -116,12 +125,13 @@ def train_dqn(
 ) -> DQNPolicy:
     seed_everything(seed)
     rng = np.random.default_rng(seed)
-    env = GarbageTruckEnv(cfg)
-    net = QNet(env.obs_dim, dueling=dueling)
+    env = make_env(cfg)
+    msl: slice = env.mask_slice
+    net = QNet(env.obs_dim, dueling=dueling, n_actions=env.n_actions)
     if init is not None:
         net.load_state_dict(init.net.state_dict())
         eps_start = 0.3  # shorter exploration when we start from a pre-trained net
-    tgt = QNet(env.obs_dim, dueling=dueling)
+    tgt = QNet(env.obs_dim, dueling=dueling, n_actions=env.n_actions)
     tgt.load_state_dict(net.state_dict())
     opt = torch.optim.Adam(net.parameters(), lr=lr)
     buf = Replay(min(steps, 100_000), env.obs_dim)
@@ -145,7 +155,7 @@ def train_dqn(
         if t >= learning_starts and t % train_freq == 0:
             o, ab, rb, o2, db = buf.sample(batch, rng)
             with torch.no_grad():
-                m2 = mask_from_obs(o2)
+                m2 = mask_from_obs(o2, msl)
                 if double:
                     best = masked_logits(net(o2), m2).argmax(dim=1, keepdim=True)
                     nq = tgt(o2).gather(1, best).squeeze(1)
@@ -159,8 +169,8 @@ def train_dqn(
             nn.utils.clip_grad_norm_(net.parameters(), 10.0)
             opt.step()
         if snapshot is not None and t in snapshot_steps:
-            snapshot(t, DQNPolicy(net, double, dueling))
+            snapshot(t, DQNPolicy(net, double, dueling, msl))
         if t % target_every == 0:
             tgt.load_state_dict(net.state_dict())
     net.eval()
-    return DQNPolicy(net, double, dueling)
+    return DQNPolicy(net, double, dueling, msl)

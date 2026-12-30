@@ -12,13 +12,15 @@ import numpy as np
 import torch
 from torch import nn
 
-from env import MASK_SLICE, GarbageTruckEnv
+from env import MASK_SLICE
+
+EnvLike = Any  # GarbageTruckEnv or GraphTruckEnv (both expose the same attributes)
 
 
 class Policy(Protocol):
     """Anything that can pick a legal action for the current state of an environment."""
 
-    def act(self, env: GarbageTruckEnv, obs: np.ndarray, mask: np.ndarray) -> int: ...
+    def act(self, env: EnvLike, obs: np.ndarray, mask: np.ndarray) -> int: ...
 
 
 def seed_everything(seed: int) -> None:
@@ -28,8 +30,8 @@ def seed_everything(seed: int) -> None:
     torch.set_num_threads(1)
 
 
-def mask_from_obs(obs: torch.Tensor) -> torch.Tensor:
-    return obs[..., MASK_SLICE] > 0.5
+def mask_from_obs(obs: torch.Tensor, sl: slice = MASK_SLICE) -> torch.Tensor:
+    return obs[..., sl] > 0.5
 
 
 def mlp(inp: int, out: int, hidden: int = 128, layers: int = 2) -> nn.Sequential:

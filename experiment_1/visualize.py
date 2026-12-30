@@ -22,7 +22,7 @@ import numpy as np
 
 from agents import load_policy, model_ext
 from agents.common import Policy
-from config import make_config
+from config import make_config, parse_size
 from env import GarbageTruckEnv
 from train import RESULTS, run_name
 
@@ -73,7 +73,7 @@ def new_panels(cks: list[tuple[str, Policy]], cfg, seed: int) -> list[Panel]:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--algo", default="dqn")
-    p.add_argument("--size", type=int, default=10)
+    p.add_argument("--size", type=parse_size, default=10)
     p.add_argument("--budget", type=int, default=None)
     p.add_argument("--seed", type=int, default=0, help="training seed of the model")
     p.add_argument("--episode-seed", type=int, default=10_000)

@@ -15,14 +15,14 @@ import pandas as pd
 
 from agents import BASELINES, LEARNED, load_policy, model_ext
 from agents.common import Policy
-from config import EnvConfig, make_config
-from env import GarbageTruckEnv
+from config import EnvConfig, GraphConfig, make_any_config, parse_size
+from env import GarbageTruckEnv, GraphTruckEnv, make_env
 from train import RESULTS, run_name
 
 EVAL_SEED0 = 10_000  # evaluation episodes use seeds that training never uses
 
 
-def run_episode(policy: Policy, env: GarbageTruckEnv, seed: int) -> dict:
+def run_episode(policy: Policy, env: GarbageTruckEnv | GraphTruckEnv, seed: int) -> dict:
     obs, _ = env.reset(seed=seed)
     done, info = False, {}
     while not done:
@@ -30,8 +30,10 @@ def run_episode(policy: Policy, env: GarbageTruckEnv, seed: int) -> dict:
     return info
 
 
-def evaluate_policy(policy: Policy, cfg: EnvConfig, episodes: int) -> dict[str, float]:
-    env = GarbageTruckEnv(cfg)
+def evaluate_policy(
+    policy: Policy, cfg: EnvConfig | GraphConfig, episodes: int
+) -> dict[str, float]:
+    env = make_env(cfg)
     infos = [run_episode(policy, env, EVAL_SEED0 + i) for i in range(episodes)]
     return {
         "collected": float(np.mean([i["collected"] for i in infos])),
@@ -59,10 +61,10 @@ def train_time(log: Path) -> float:
 
 
 def collect_rows(
-    cfg: EnvConfig,
-    size: int,
-    train_size: int,
-    train_budget: int,
+    cfg: EnvConfig | GraphConfig,
+    size: int | str,
+    train_size: int | str,
+    train_budget: float,
     seeds: list[int],
     episodes: int,
     results: Path,
@@ -108,7 +110,49 @@ def summarize(rows: list[dict]) -> pd.DataFrame:
     return out
 
 
-def render_episode(policy: Policy, cfg: EnvConfig, seed: int, out: Path) -> None:
+def render_graph_episode(policy: Policy, cfg: GraphConfig, seed: int, out: Path) -> None:
+    import matplotlib.pyplot as plt
+
+    env = GraphTruckEnv(cfg)
+    obs, _ = env.reset(seed=seed)
+    g0 = set(env._garbage)
+    path = [env.pos]
+    picked: list[int] = []
+    done, info = False, {}
+    while not done:
+        before = set(env._garbage)
+        obs, _, done, _, info = env.step(policy.act(env, obs, env.action_mask()))
+        if env.pos in before:
+            picked.append(env.pos)
+        path.append(env.pos)
+    xy = env.g.xy
+    fig, ax = plt.subplots(figsize=(8, 8))
+    for u, nb in enumerate(env.g.nbrs):
+        for v, _ in nb:
+            if u < v:
+                ax.plot(xy[[u, v], 0], xy[[u, v], 1], "-", color="#c8c8c8", lw=0.7)
+    ax.plot(xy[path, 0], xy[path, 1], "-", color="tab:blue", lw=2, alpha=0.85)
+    left = sorted(env._garbage)
+    ax.scatter(*xy[sorted(g0)].T, c="lightgray", s=25, zorder=3, label="start")
+    if picked:
+        ax.scatter(*xy[picked].T, c="tab:green", s=45, zorder=4, label="collected")
+    if left:
+        ax.scatter(*xy[left].T, c="tab:red", marker="x", s=30, zorder=4, label="left")
+    ax.scatter(*xy[env.start], c="k", marker="s", s=90, zorder=5, label="base")
+    ax.set_aspect("equal")
+    ax.set_title(
+        f"Warszawa (OSM): collected={info['collected']} returned={info['returned']} "
+        f"used {cfg.budget - env.budget_left:.0f} of {cfg.budget:.0f} m"
+    )
+    ax.legend(loc="upper right", fontsize=7)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=120)
+    plt.close(fig)
+
+
+def render_episode(policy: Policy, cfg: EnvConfig | GraphConfig, seed: int, out: Path) -> None:
+    if isinstance(cfg, GraphConfig):
+        return render_graph_episode(policy, cfg, seed, out)
     import matplotlib.pyplot as plt
 
     env = GarbageTruckEnv(cfg)
@@ -143,10 +187,10 @@ def render_episode(policy: Policy, cfg: EnvConfig, seed: int, out: Path) -> None
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--size", type=int, default=20, help="evaluation board size")
-    p.add_argument("--budget", type=int, default=None, help="evaluation budget")
+    p.add_argument("--size", type=parse_size, default=20, help="evaluation board size")
+    p.add_argument("--budget", type=float, default=None, help="evaluation budget")
     p.add_argument("--train-size", type=int, default=None, help="board that models trained on")
-    p.add_argument("--train-budget", type=int, default=None)
+    p.add_argument("--train-budget", type=float, default=None)
     p.add_argument("--tag", default="", help="model name suffix, e.g. _cur20")
     p.add_argument("--train-safe", action="store_true", help="models trained with safe_return")
     p.add_argument("--safe-return", action="store_true", help="safe_return during evaluation")
@@ -159,9 +203,9 @@ def main() -> None:
     p.add_argument("--render-seed", type=int, default=0)
     a = p.parse_args()
 
-    cfg = make_config(size=a.size, budget=a.budget, safe_return=True if a.safe_return else None)
+    cfg = make_any_config(a.size, a.budget, True if a.safe_return else None)
     tsize = a.train_size or a.size
-    tcfg = make_config(size=tsize, budget=a.train_budget)
+    tcfg = make_any_config(tsize, a.train_budget)
     a.train_safe = a.train_safe or tcfg.safe_return
     rows = collect_rows(
         cfg,
@@ -178,12 +222,12 @@ def main() -> None:
     table = summarize(rows)
     pd.set_option("display.width", 200)
     print(
-        f"eval: size={a.size} budget={cfg.budget} safe_return={cfg.safe_return} "
-        f"episodes={a.episodes} (models trained on {tsize}x{tsize}, budget {tcfg.budget})"
+        f"eval: size={a.size} budget={cfg.budget:g} safe_return={cfg.safe_return} "
+        f"episodes={a.episodes} (models trained on {tsize}x{tsize}, budget {tcfg.budget:g})"
     )
     print(table.round(3).to_string())
     stem = a.out or a.results / "tables" / (
-        f"eval_s{a.size}_b{cfg.budget}_from{tsize}{'_trsafe' if a.train_safe else ''}"
+        f"eval_s{a.size}_b{cfg.budget:g}_from{tsize}{'_trsafe' if a.train_safe else ''}"
         f"{'_safe' if cfg.safe_return else ''}{a.tag}"
     )
     stem.parent.mkdir(parents=True, exist_ok=True)

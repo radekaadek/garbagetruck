@@ -8,20 +8,20 @@ from pathlib import Path
 from typing import Any
 
 from agents import LEARNED, EpisodeLog, model_ext, train_policy
-from config import TrainDefaults, make_config
+from config import TrainDefaults, make_any_config, parse_size
 
 RESULTS = Path(__file__).parent / "results"
 
 
-def run_name(algo: str, size: int, budget: int, safe: bool, seed: int) -> str:
-    return f"{algo}_s{size}_b{budget}{'_safe' if safe else ''}_seed{seed}"
+def run_name(algo: str, size: int | str, budget: float, safe: bool, seed: int) -> str:
+    return f"{algo}_s{size}_b{budget:g}{'_safe' if safe else ''}_seed{seed}"
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--algo", choices=LEARNED, required=True)
-    p.add_argument("--size", type=int, default=20, help="side of a square board")
-    p.add_argument("--budget", type=int, default=None)
+    p.add_argument("--size", type=parse_size, default=20, help="side of a square board")
+    p.add_argument("--budget", type=float, default=None, help="steps (grid) or metres (graph)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--steps", type=int, default=None, help="environment steps")
     p.add_argument("--safe-return", action="store_true")
@@ -38,7 +38,7 @@ def main() -> None:
     a = p.parse_args()
 
     size = a.size
-    cfg = make_config(size=size, budget=a.budget, safe_return=True if a.safe_return else None)
+    cfg = make_any_config(size, a.budget, True if a.safe_return else None)
     steps = a.steps or TrainDefaults().steps[a.algo]
     name = run_name(a.algo, size, cfg.budget, cfg.safe_return, a.seed) + a.tag
     log = EpisodeLog(a.results / "logs" / f"{name}.csv")

@@ -13,7 +13,7 @@ from agents.dqn import DQNPolicy, train_dqn
 from agents.pg import PGPolicy, train_a2c, train_reinforce
 from agents.ppo import PPOPolicy, train_ppo
 from agents.tabular import TabularPolicy, train_tabular
-from config import EnvConfig
+from config import EnvConfig, GraphConfig
 
 BASELINES = ("random", "greedy", "orienteering", "orienteering_wide")
 TABULAR = ("qlearning", "sarsa")
@@ -55,7 +55,7 @@ def load_policy(algo: str, path: Path, seed: int = 0) -> Policy:
 
 def train_policy(
     algo: str,
-    cfg: EnvConfig,
+    cfg: EnvConfig | GraphConfig,
     steps: int,
     seed: int,
     log: EpisodeLog,
@@ -67,10 +67,10 @@ def train_policy(
     if snapshot is not None and algo not in ("dqn", "ddqn", "dueling", "ppo"):
         raise ValueError("snapshots are supported for DQN variants and PPO only")
     ini = _loader(algo).load(init) if init is not None else None
-    if algo == "qlearning":
-        return train_tabular(cfg, steps, seed, log, sarsa=False)
-    if algo == "sarsa":
-        return train_tabular(cfg, steps, seed, log, sarsa=True)
+    if algo in TABULAR:
+        if not isinstance(cfg, EnvConfig):
+            raise ValueError("tabular methods work on the grid environment only")
+        return train_tabular(cfg, steps, seed, log, sarsa=algo == "sarsa")
     if algo == "dqn":
         return train_dqn(cfg, steps, seed, log, init=ini, **snap)
     if algo == "ddqn":

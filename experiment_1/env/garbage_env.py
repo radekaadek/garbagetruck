@@ -7,7 +7,7 @@ that lies on the cells it enters. The episode ends when the truck reaches `end`
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import gymnasium as gym
 import numpy as np
@@ -31,7 +31,7 @@ def manhattan(a: tuple[int, int], b: tuple[int, int]) -> int:
 
 
 class GarbageTruckEnv(gym.Env[np.ndarray, int]):
-    metadata = {"render_modes": ["ansi"]}
+    metadata: ClassVar[dict[str, Any]] = {"render_modes": ["ansi"]}  # pyright: ignore[reportIncompatibleVariableOverride]
 
     def __init__(self, config: EnvConfig | None = None, render_mode: str | None = None):
         super().__init__()
@@ -48,7 +48,10 @@ class GarbageTruckEnv(gym.Env[np.ndarray, int]):
         self._extra = (2 + g * g) if g > 0 else 0
         self.obs_dim = 2 + 1 + 1 + 1 + 1 + 4 + 1 + 2 * self.cfg.n_nearest + self._win + self._extra
         self._hot = np.empty((0, 2))
+        self._hot_p = np.ones(0)
         self.observation_space = spaces.Box(-1.0, 1.0, (self.obs_dim,), np.float32)
+        self.n_actions = 4
+        self.mask_slice = MASK_SLICE
         self.action_space = spaces.Discrete(4)  # pyright: ignore[reportAttributeAccessIssue]
         # padded grid: 0 = empty, 1 = garbage, -1 = outside of the board
         self._grid = np.full((self.n + 2 * r, self.m + 2 * r), -1.0, np.float32)
@@ -62,25 +65,25 @@ class GarbageTruckEnv(gym.Env[np.ndarray, int]):
         self._phi = 0.0
 
     # ------------------------------------------------------------------ helpers
-    def _sample_cell(self) -> tuple[int, int]:
+    def _sample_cell(self, hot: bool = True) -> tuple[int, int]:
         cfg = self.cfg
-        if len(self._hot) and self.np_random.random() < cfg.hotspot_frac:
-            ctr = self._hot[self.np_random.integers(len(self._hot))]
+        if hot and len(self._hot) and self.np_random.random() < cfg.hotspot_frac:
+            ctr = self._hot[self.np_random.choice(len(self._hot), p=self._hot_p)]
             off = self.np_random.normal(0.0, cfg.hotspot_sigma, 2)
-            x, y = int(round(ctr[0] + off[0])), int(round(ctr[1] + off[1]))
+            x, y = round(ctr[0] + off[0]), round(ctr[1] + off[1])
             if 0 <= x < self.n and 0 <= y < self.m:
                 return (x, y)
         return (int(self.np_random.integers(self.n)), int(self.np_random.integers(self.m)))
 
-    def _free_cell(self) -> tuple[int, int] | None:
+    def _free_cell(self, hot: bool = True) -> tuple[int, int] | None:
         for _ in range(30):
-            c = self._sample_cell()
+            c = self._sample_cell(hot)
             if c not in self._garbage and c != self.pos and c != self.end:
                 return c
         return None
 
-    def _add_garbage(self) -> None:
-        c = self._free_cell()
+    def _add_garbage(self, hot: bool = True) -> None:
+        c = self._free_cell(hot)
         if c is not None:
             self._garbage.add(c)
             self._grid[c[0] + self._r, c[1] + self._r] = 1.0
@@ -154,14 +157,19 @@ class GarbageTruckEnv(gym.Env[np.ndarray, int]):
         self.steps = 0
         self.ep_reward = 0.0
         self.done = False
+        self._hot_p = np.ones(0)
         self._hot = np.column_stack(
             [
                 self.np_random.integers(self.n, size=self.cfg.hotspots),
                 self.np_random.integers(self.m, size=self.cfg.hotspots),
             ]
         )
+        if self.cfg.hotspot_centers is not None:
+            self._hot = np.array(self.cfg.hotspot_centers, dtype=np.int64).reshape(-1, 2)
+        w = np.array(self.cfg.hotspot_weights or np.ones(len(self._hot)), dtype=float)
+        self._hot_p = w / w.sum() if len(w) else w
         for _ in range(self.cfg.init_garbage):
-            self._add_garbage()
+            self._add_garbage(hot=self.cfg.init_in_hotspots)
         self._phi = self._potential()
         return self._obs(), self._info()
 
@@ -266,7 +274,12 @@ class GarbageTruckEnv(gym.Env[np.ndarray, int]):
             for xx in range(self.n):
                 c = (xx, yy)
                 row.append(
-                    "T" if c == self.pos else "E" if c == self.end else "*" if c in self._garbage
+                    "T"
+                    if c == self.pos
+                    else "E"
+                    if c == self.end
+                    else "*"
+                    if c in self._garbage
                     else "."
                 )
             rows.append("".join(row))

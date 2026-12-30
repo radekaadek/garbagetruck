@@ -185,3 +185,22 @@ def test_corner_scenario_is_valid() -> None:
     obs, _ = env.reset(seed=0)
     assert obs.shape == env.observation_space.shape
     assert list(env.action_mask()) == [True, False, True, False]  # corner: only up and left
+
+
+def test_fixed_weighted_hotspots() -> None:
+    cfg = make_config(size="30r")
+    cfg2 = replace(cfg, init_garbage=0, spawn_prob=1.0, max_garbage=200, hotspot_frac=1.0)
+    env = GarbageTruckEnv(cfg2)
+    env.reset(seed=1)
+    env.reset(seed=2)
+    assert [tuple(c) for c in env._hot.tolist()] == [(8, 8), (8, 21), (21, 8)]  # type: ignore[attr-defined]
+    assert abs(env._hot_p.sum() - 1.0) < 1e-9 and env._hot_p[0] > env._hot_p[1]  # type: ignore[attr-defined]
+
+
+def test_uniform_initial_garbage_when_requested() -> None:
+    cfg = replace(make_config(size="30r"), init_garbage=40)
+    env = GarbageTruckEnv(cfg)
+    env.reset(seed=0)
+    g = env.garbage_array()
+    near = np.abs(g[:, None, :] - env._hot[None]).sum(axis=2).min(axis=1) <= 4  # type: ignore[attr-defined]
+    assert near.mean() < 0.9  # not concentrated at the hotspots

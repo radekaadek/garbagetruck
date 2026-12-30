@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agents import LEARNED, model_ext
-from config import make_config
+from config import make_any_config, make_config
 from train import RESULTS, run_name
 
 NEURAL = [a for a in LEARNED if a not in ("qlearning", "sarsa")]
@@ -23,14 +23,14 @@ SEEDS = range(5)
 
 def job(
     algo: str,
-    size: int,
+    size: int | str,
     seed: int,
     steps: int | None = None,
     safe: bool = False,
     init: Path | None = None,
     tag: str = "",
 ) -> tuple[list[str], Path]:
-    cfg = make_config(size=size, safe_return=safe)
+    cfg = make_any_config(size, None, safe or None)
     name = run_name(algo, size, cfg.budget, safe, seed) + tag
     out = RESULTS / "models" / f"{name}{model_ext(algo)}"
     cmd = [
@@ -68,7 +68,11 @@ def run(jobs: list[tuple[list[str], Path]], workers: int) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--stage", choices=["base", "safe", "curriculum", "hard"], required=True)
+    p.add_argument(
+        "--stage",
+        choices=["base", "safe", "curriculum", "hard", "renewable", "warsaw"],
+        required=True,
+    )
     p.add_argument("--workers", type=int, default=10)
     a = p.parse_args()
     jobs: list[tuple[list[str], Path]] = []
@@ -87,6 +91,13 @@ def main() -> None:
         }
         for algo, st in steps.items():
             jobs += [job(algo, 30, s, st, safe=True) for s in SEEDS]
+    elif a.stage == "renewable":  # fixed, renewable sources (scenario s30r)
+        for algo, st in {"dqn": 800_000, "ppo": 1_500_000}.items():
+            jobs += [job(algo, "30r", s, st, safe=True) for s in SEEDS]
+    elif a.stage == "warsaw":  # road graph from OpenStreetMap, safe_return
+        steps = {"dqn": 400_000, "ppo": 800_000, "a2c": 800_000, "reinforce_baseline": 800_000}
+        for algo, st in steps.items():
+            jobs += [job(algo, "warsaw", s, st, safe=True) for s in SEEDS]
     elif a.stage == "safe":
         jobs = [job(al, 20, s, safe=True) for al in ("ppo", "dqn") for s in SEEDS]
     else:

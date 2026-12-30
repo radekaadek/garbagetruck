@@ -3,24 +3,29 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
 from torch import nn
 
 from agents.common import EpisodeLog, mask_from_obs, masked_logits, mlp, seed_everything
-from config import EnvConfig
-from env import GarbageTruckEnv
+from config import EnvConfig, GraphConfig
+from env import MASK_SLICE, make_env
 
 
 class ActorCritic(nn.Module):
-    def __init__(self, obs_dim: int, hidden: int = 128):
+    def __init__(
+        self, obs_dim: int, hidden: int = 128, n_actions: int = 4, mask_slice: slice = MASK_SLICE
+    ):
         super().__init__()
-        self.actor = mlp(obs_dim, 4, hidden)
+        self.mask_slice = mask_slice
+        self.n_actions = n_actions
+        self.actor = mlp(obs_dim, n_actions, hidden)
         self.critic = mlp(obs_dim, 1, hidden)
 
     def dist(self, obs: torch.Tensor) -> torch.distributions.Categorical:
-        mask = mask_from_obs(obs)
+        mask = mask_from_obs(obs, self.mask_slice)
         return torch.distributions.Categorical(logits=masked_logits(self.actor(obs), mask))
 
     def value(self, obs: torch.Tensor) -> torch.Tensor:
@@ -32,26 +37,35 @@ class PGPolicy:
         self.ac = ac
 
     @torch.no_grad()
-    def act(self, env: GarbageTruckEnv, obs: np.ndarray, mask: np.ndarray) -> int:
+    def act(self, env: Any, obs: np.ndarray, mask: np.ndarray) -> int:
         logits = self.ac.actor(torch.as_tensor(obs).unsqueeze(0))[0].numpy()
         return int(np.argmax(np.where(mask, logits, -np.inf)))  # greedy at test time
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         first = next(self.ac.parameters())
-        torch.save({"state": self.ac.state_dict(), "obs_dim": int(first.shape[1])}, path)
+        torch.save(
+            {
+                "state": self.ac.state_dict(),
+                "obs_dim": int(first.shape[1]),
+                "n_actions": int(self.ac.n_actions),
+                "mask": (self.ac.mask_slice.start, self.ac.mask_slice.stop),
+            },
+            path,
+        )
 
     @classmethod
     def load(cls, path: Path) -> PGPolicy:
         d = torch.load(path, weights_only=True)
-        ac = ActorCritic(d["obs_dim"])
+        m = d.get("mask", (MASK_SLICE.start, MASK_SLICE.stop))
+        ac = ActorCritic(d["obs_dim"], n_actions=d.get("n_actions", 4), mask_slice=slice(*m))
         ac.load_state_dict(d["state"])
         ac.eval()
         return cls(ac)
 
 
 def train_reinforce(
-    cfg: EnvConfig,
+    cfg: EnvConfig | GraphConfig,
     steps: int,
     seed: int,
     log: EpisodeLog,
@@ -63,8 +77,8 @@ def train_reinforce(
     ent_coef: float = 0.01,
 ) -> PGPolicy:
     seed_everything(seed)
-    env = GarbageTruckEnv(cfg)
-    ac = ActorCritic(env.obs_dim)
+    env = make_env(cfg)
+    ac = ActorCritic(env.obs_dim, n_actions=env.n_actions, mask_slice=env.mask_slice)
     if init is not None:
         ac.load_state_dict(init.ac.state_dict())
     params = list(ac.actor.parameters()) + (list(ac.critic.parameters()) if baseline else [])
@@ -115,7 +129,7 @@ def train_reinforce(
 
 
 def train_a2c(
-    cfg: EnvConfig,
+    cfg: EnvConfig | GraphConfig,
     steps: int,
     seed: int,
     log: EpisodeLog,
@@ -128,8 +142,8 @@ def train_a2c(
     vf_coef: float = 0.5,
 ) -> PGPolicy:
     seed_everything(seed)
-    envs = [GarbageTruckEnv(cfg) for _ in range(n_envs)]
-    ac = ActorCritic(envs[0].obs_dim)
+    envs = [make_env(cfg) for _ in range(n_envs)]
+    ac = ActorCritic(envs[0].obs_dim, n_actions=envs[0].n_actions, mask_slice=envs[0].mask_slice)
     if init is not None:
         ac.load_state_dict(init.ac.state_dict())
     opt = torch.optim.Adam(ac.parameters(), lr=lr)

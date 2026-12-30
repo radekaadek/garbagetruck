@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from sb3_contrib import MaskablePPO
@@ -11,15 +12,15 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 from agents.common import EpisodeLog, seed_everything
-from config import EnvConfig
-from env import GarbageTruckEnv
+from config import EnvConfig, GraphConfig
+from env import make_env
 
 
 class PPOPolicy:
     def __init__(self, model: MaskablePPO):
         self.model = model
 
-    def act(self, env: GarbageTruckEnv, obs: np.ndarray, mask: np.ndarray) -> int:
+    def act(self, env: Any, obs: np.ndarray, mask: np.ndarray) -> int:
         a, _ = self.model.predict(obs, action_masks=mask, deterministic=True)
         return int(a)
 
@@ -55,7 +56,7 @@ class _LogCallback(BaseCallback):
 
 
 def train_ppo(
-    cfg: EnvConfig,
+    cfg: EnvConfig | GraphConfig,
     steps: int,
     seed: int,
     log: EpisodeLog,
@@ -65,7 +66,7 @@ def train_ppo(
     snapshot_steps: Collection[int] = (),
 ) -> PPOPolicy:
     seed_everything(seed)
-    venv = DummyVecEnv([lambda: GarbageTruckEnv(cfg) for _ in range(n_envs)])
+    venv = DummyVecEnv([lambda: make_env(cfg) for _ in range(n_envs)])
     venv.seed(seed)
     if init is not None:
         model = init.model
