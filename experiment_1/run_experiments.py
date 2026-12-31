@@ -18,6 +18,7 @@ from config import make_any_config, make_config
 from train import RESULTS, run_name
 
 NEURAL = [a for a in LEARNED if a not in ("qlearning", "sarsa")]
+MAIN_PAIR = ("dqn", "ppo")
 SEEDS = range(5)
 
 
@@ -60,7 +61,11 @@ def run(jobs: list[tuple[list[str], Path]], workers: int) -> None:
 
     def go(j: tuple[list[str], Path]) -> None:
         r = subprocess.run(j[0], check=False, capture_output=True, text=True)
-        print((r.stdout.strip() or r.stderr.strip()[-300:]), flush=True)
+        if r.returncode != 0:
+            raise RuntimeError(
+                f"run failed ({r.returncode}): {' '.join(j[0])}\n{r.stderr.strip()}"
+            )
+        print(r.stdout.strip(), flush=True)
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(go, todo))
@@ -98,10 +103,10 @@ def main() -> None:
         steps = {"dqn": 400_000, "ppo": 800_000, "a2c": 800_000, "reinforce_baseline": 800_000}
         for algo, st in steps.items():
             jobs += [job(algo, "warsaw", s, st, safe=True) for s in SEEDS]
-    elif a.stage == "safe":
-        jobs = [job(al, 20, s, safe=True) for al in ("ppo", "dqn") for s in SEEDS]
+    elif a.stage == "safe":  # main comparison: DQN and PPO trained and tested with safe_return
+        jobs = [job(al, 20, s, safe=True) for al in MAIN_PAIR for s in SEEDS]
     else:
-        for algo in ("ppo", "dqn"):
+        for algo in MAIN_PAIR:
             for s in SEEDS:
                 src10 = (
                     RESULTS
@@ -112,7 +117,7 @@ def main() -> None:
                 jobs.append(j20)
         run(jobs, a.workers)
         jobs = []
-        for algo in ("ppo", "dqn"):
+        for algo in MAIN_PAIR:
             for s in SEEDS:
                 src20 = (
                     RESULTS

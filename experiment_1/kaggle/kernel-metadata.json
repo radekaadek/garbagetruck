@@ -1,0 +1,14 @@
+{
+  "id": "persymon/garbage-truck-main-20x20",
+  "title": "Garbage Truck Main 20x20",
+  "code_file": "garbagetruck_main_20x20.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

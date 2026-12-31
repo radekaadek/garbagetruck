@@ -39,7 +39,7 @@ def main() -> None:
 
     size = a.size
     cfg = make_any_config(size, a.budget, True if a.safe_return else None)
-    steps = a.steps or TrainDefaults().steps[a.algo]
+    steps = a.steps if a.steps is not None else TrainDefaults().steps[a.algo]
     name = run_name(a.algo, size, cfg.budget, cfg.safe_return, a.seed) + a.tag
     log = EpisodeLog(a.results / "logs" / f"{name}.csv")
     t0 = time.time()

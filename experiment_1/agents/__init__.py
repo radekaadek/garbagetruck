@@ -66,11 +66,13 @@ def train_policy(
     snap = {"snapshot": snapshot, "snapshot_steps": snapshot_steps}
     if snapshot is not None and algo not in ("dqn", "ddqn", "dueling", "ppo"):
         raise ValueError("snapshots are supported for DQN variants and PPO only")
-    ini = _loader(algo).load(init) if init is not None else None
     if algo in TABULAR:
+        if init is not None:
+            raise ValueError(f"--init is not supported for {algo}")
         if not isinstance(cfg, EnvConfig):
             raise ValueError("tabular methods work on the grid environment only")
         return train_tabular(cfg, steps, seed, log, sarsa=algo == "sarsa")
+    ini = _loader(algo).load(init) if init is not None else None
     if algo == "dqn":
         return train_dqn(cfg, steps, seed, log, init=ini, **snap)
     if algo == "ddqn":
